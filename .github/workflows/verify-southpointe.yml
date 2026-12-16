@@ -1,0 +1,45 @@
+name: Verify the signed Southpointe x64 artifact
+on:
+  push:
+    branches: [nexus-southpointe-beta01]
+    paths: ['.github/workflows/verify-southpointe.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PROJECT-NEXUS-Beta-0.1-Xbox-x64
+          run-id: 49913167426
+          github-token: ${{ github.token }}
+      - name: Check pinned package, signer and development trust on disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $pkg=(Resolve-Path 'PROJECT-NEXUS-Beta-0.1-x64.appx').Path
+          if ((Get-FileHash $pkg).Hash -ne '379E2B50522F1BE2F39144394EBD8A4C0D8F1420F52B1E06E1C7029A165C2306') { throw 'Unexpected version' }
+          $sdk=Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Directory | Where-Object { Test-Path "$($_.FullName)\x64\signtool.exe" } | Sort-Object Name -Descending | Select-Object -First 1
+          $sign="$($sdk.FullName)\x64\signtool.exe"
+          $signed=Get-AuthenticodeSignature -LiteralPath $pkg
+          Write-Host 'INITIAL STATUS' $signed.Status $signed.StatusMessage
+          $cer=(Resolve-Path 'DistrictSoftware-Beta01.cer').Path
+          $pin=[System.Security.Cryptography.X509Certificates.X509Certificate2]::new($cer)
+          if ($pin.Thumbprint -ne '7C01C91B04542684221A81356469CBA5B8663026' -or $signed.SignerCertificate.Thumbprint -ne $pin.Thumbprint -or $pin.Subject -ne 'CN=District Software') { throw 'Wrong signer' }
+          $dep=Get-AuthenticodeSignature -LiteralPath (Resolve-Path 'Microsoft.VCLibs.x64.14.00.appx').Path
+          Write-Host 'DEPENDENCY' $dep.Status $dep.SignerCertificate.Subject
+          # Only the exact, public end-entity development certificate on this job's ephemeral profile.
+          $leafPath="Cert:\CurrentUser\TrustedPeople\$($pin.Thumbprint)"
+          if (Test-Path $leafPath) { throw 'Expected a clean runner' }
+          try {
+            Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\CurrentUser\TrustedPeople' | Out-Null
+            $result=Get-AuthenticodeSignature -LiteralPath $pkg
+            Write-Host 'PINNED STATUS' $result.Status $result.StatusMessage
+            & $sign verify /pa /v $pkg
+            if ($LASTEXITCODE) { throw 'SignTool verification failed' }
+          } finally {
+            if (Test-Path $leafPath) { Remove-Item -LiteralPath $leafPath }
+          }
