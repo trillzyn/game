@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" IgnorableNamespaces="uap">
+  <Identity Name="District.SheepysWorld" Publisher="CN=DistrictSheepysWorldDev" Version="1.0.0.0" />
+  <Properties><DisplayName>Sheepy's World</DisplayName><PublisherDisplayName>District</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
+  <Dependencies><TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.26100.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
+  <Resources><Resource Language="en-us"/></Resources>
+  <Applications><Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="SheepysWorld.App"><uap:VisualElements DisplayName="Sheepy's World" Description="Finding Pinky - Xbox preview" BackgroundColor="#203C34" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"><uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"/><uap:SplashScreen Image="Assets\SplashScreen.png"/></uap:VisualElements></Application></Applications>
+  <Capabilities><Capability Name="internetClient"/></Capabilities>
+</Package>
