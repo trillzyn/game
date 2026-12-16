@@ -1,0 +1,49 @@
+name: PROJECT NEXUS native Xbox UWP
+on:
+  push:
+    branches: [nexus-native-uwp]
+    paths: ['.github/workflows/nexus-native-uwp.yml']
+  workflow_dispatch:
+jobs:
+  sign:
+    runs-on: windows-latest
+    steps:
+      - name: Download native Godot package
+        shell: pwsh
+        run: |
+          $url = 'https://nexus-preview.districtsoftware.dev/studio/nexus-unsigned.appx'
+          $ok = $false
+          for ($i = 0; $i -lt 12; $i++) {
+            try { Invoke-WebRequest $url -OutFile nexus-unsigned.appx -ErrorAction Stop; $ok = $true; break } catch { Start-Sleep -Seconds 15 }
+          }
+          if (-not $ok) { throw 'Native export unavailable' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory("$PWD\nexus-unsigned.appx","$PWD\payload")
+          Remove-Item 'payload\AppxBlockMap.xml','payload\[Content_Types].xml','payload\AppxSignature.p7x' -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath 'payload\[Content_Types].xml' -ErrorAction SilentlyContinue
+          [xml]$manifest=Get-Content 'payload\AppxManifest.xml'
+          $manifest.Package.Identity.Publisher='CN=District Software'
+          $manifest.Save("$PWD\payload\AppxManifest.xml")
+          if (!(Test-Path 'payload\godot.uwp.exe')) { throw 'Native engine missing' }
+      - name: Repack and sign
+        shell: pwsh
+        run: |
+          $sdk = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Directory | Where-Object { Test-Path "$($_.FullName)\x64\makeappx.exe" } | Sort-Object Name -Descending | Select-Object -First 1
+          $make = "$($sdk.FullName)\x64\makeappx.exe"
+          $sign = "$($sdk.FullName)\x64\signtool.exe"
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=District Software' -CertStoreLocation 'Cert:\CurrentUser\My' -HashAlgorithm SHA256
+          New-Item -ItemType Directory -Force out | Out-Null
+          & $make pack /d payload /p out\PROJECT-NEXUS-Xbox-Studio.appx /o
+          if ($LASTEXITCODE) { throw 'MakeAppx failed' }
+          & $sign sign /fd SHA256 /sha1 $cert.Thumbprint /s My out\PROJECT-NEXUS-Xbox-Studio.appx
+          if ($LASTEXITCODE) { throw 'SignTool failed' }
+          Export-Certificate -Cert $cert -FilePath out\DistrictSoftware.cer | Out-Null
+          Get-AuthenticodeSignature out\PROJECT-NEXUS-Xbox-Studio.appx | Format-List Status,StatusMessage,SignerCertificate
+          Get-FileHash out\PROJECT-NEXUS-Xbox-Studio.appx -Algorithm SHA256
+          'Install in Xbox Device Portal, add Microsoft.VCLibs.x64.14.00.appx dependency if requested, and change App type to Game in Dev Home if available. Experimental Godot 3.6 native compatibility prototype; not console-tested.' | Set-Content out\INSTALL.txt
+          $vc = Get-ChildItem 'C:\Program Files (x86)\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs' -Recurse -Filter 'Microsoft.VCLibs.x64.14.00.appx' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($vc) { Copy-Item $vc.FullName out\ }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PROJECT-NEXUS-Xbox-Native
+          path: out/
