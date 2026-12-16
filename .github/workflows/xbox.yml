@@ -1,0 +1,22 @@
+name: Build Sheepys World Xbox preview
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Compile and sign x64 UWP app
+        shell: powershell
+        run: .\build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SheepysWorld-Xbox-Dev-Build
+          path: dist/
+          if-no-files-found: error
