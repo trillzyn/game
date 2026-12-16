@@ -1,0 +1,82 @@
+name: PROJECT NEXUS Beta 0.1 x64
+on:
+  push:
+    branches: [nexus-southpointe-beta01]
+    paths: ['.github/workflows/southpointe-beta01.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - name: Validate the staged native export
+        shell: pwsh
+        run: |
+          $ErrorActionPreference="Stop"
+          $url='https://nexus-preview.districtsoftware.dev/studio/southpointe-fdbb54bc5ce08826b8bd29d9.zip'
+          Invoke-WebRequest $url -OutFile 'nexus.zip' -MaximumRetryCount 2
+          if ((Get-FileHash 'nexus.zip' -Algorithm SHA256).Hash -ne 'fdbb54bc5ce08826b8bd29d9168175047dfad7a7030180461af043713aa12f12') { throw 'Input digest mismatch' }
+      - name: Repack, sign and compare extracted files
+        shell: pwsh
+        run: |
+          $InputFile="nexus.zip"
+          $OutputDir="signed"
+          $ErrorActionPreference="Stop"
+          $stage=Join-Path ([IO.Path]::GetTempPath()) ("Nexus-" + [guid]::NewGuid())
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
+          $dir=(Resolve-Path $OutputDir).Path
+          $pkg=Join-Path $dir "PROJECT-NEXUS-Beta-0.1-x64.appx"
+          if (Test-Path $pkg) { throw 'Choose a fresh output path to preserve the previous package.' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $InputFile).Path,$stage)
+          [xml]$xml=Get-Content -LiteralPath "$stage\AppxManifest.xml" -Raw
+          if ($xml.Package.Identity.Name -ne "DistrictSoftware.ProjectNexusBeta" -or $xml.Package.Identity.ProcessorArchitecture -ne "x64" -or $xml.Package.Identity.Publisher -ne "CN=District Software") { throw "Unexpected package identity" }
+          if (!(Test-Path "$stage\godot.uwp.exe") -or !(Test-Path "$stage\game\main.gd")) { throw 'Missing native runtime or game files' }
+          $sdk=Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Directory | Where-Object { Test-Path "$($_.FullName)\x64\makeappx.exe" } | Sort-Object Name -Descending | Select-Object -First 1
+          if (!$sdk) { throw 'Windows SDK x64 packaging tools missing' }
+          & "$($sdk.FullName)\x64\makeappx.exe" pack /d $stage /p $pkg /o
+          if ($LASTEXITCODE) { throw "MakeAppx failed" }
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=District Software' -CertStoreLocation 'Cert:\CurrentUser\My' -HashAlgorithm SHA256 -KeyExportPolicy NonExportable
+          try {
+            & "$($sdk.FullName)\x64\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint /s My $pkg
+            if ($LASTEXITCODE) { throw 'Signing failed' }
+            Export-Certificate -Cert $cert -FilePath "$dir\DistrictSoftware-Beta01.cer" | Out-Null
+            $info=Get-AuthenticodeSignature $pkg
+            if (!$info.SignerCertificate -or $info.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw "Signer mismatch" }
+            Write-Host "SIGNER" $info.Status $cert.Thumbprint
+            $unpack="$stage-check"
+            & "$($sdk.FullName)\x64\makeappx.exe" unpack /p $pkg /d $unpack /o
+            if ($LASTEXITCODE -or !(Test-Path "$unpack\AppxSignature.p7x")) { throw "Package unpack verification failed" }
+            foreach ($item in Get-ChildItem $stage -File -Recurse) {
+              $rel=$item.FullName.Substring($stage.Length+1)
+              if ((Get-FileHash -LiteralPath $item.FullName).Hash -ne (Get-FileHash -LiteralPath "$unpack\$rel").Hash) { throw "Payload mismatch ($rel)" }
+            }
+            Write-Host "PAYLOAD VERIFIED"
+            $vc=Get-ChildItem 'C:\Program Files (x86)\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs' -Recurse -Filter 'Microsoft.VCLibs.x64.14.00.appx' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch 'Debug' } | Sort-Object FullName -Descending | Select-Object -First 1
+            if ($vc) { Copy-Item -LiteralPath $vc.FullName -Destination $dir; Write-Host "VC RUNTIME INCLUDED" }
+            else { Write-Warning 'Install Microsoft.VCLibs.140.00 x64 if not already available.' }
+            $hash=(Get-FileHash $pkg -Algorithm SHA256).Hash
+            Write-Host "APPX SHA256" $hash
+            "$hash  PROJECT-NEXUS-Beta-0.1-x64.appx" | Set-Content "$dir\SHA256.txt" -Encoding Ascii
+            @(
+              'PROJECT NEXUS - THE RECALL  |  Beta 0.1'
+              'Extract this ZIP before using Xbox Device Portal in Developer Mode.'
+              'Select PROJECT-NEXUS-Beta-0.1-x64.appx as the app. Add Microsoft.VCLibs.x64.14.00.appx as a dependency if required.'
+              'The .cer is a public development certificate. Do not select it as a runtime dependency.'
+              'Use a separate app slot from Studio. Dev build only. Installation and performance on Xbox hardware are unverified.'
+              'A confirms menus. X interacts. LB opens the journal. D-pad Down shows the objective. View toggles Studio. Menu pauses.'
+            ) | Set-Content "$dir\INSTALL.txt" -Encoding Ascii
+          }
+          finally {
+            if ($cert) { Remove-Item -LiteralPath ("Cert:\CurrentUser\My\"+$cert.Thumbprint) -DeleteKey -ErrorAction SilentlyContinue }
+            if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+            if (Test-Path -LiteralPath "$stage-check") { Remove-Item -LiteralPath "$stage-check" -Recurse -Force }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PROJECT-NEXUS-Beta-0.1-Xbox-x64
+          if-no-files-found: error
+          path: signed/
+          retention-days: 90
