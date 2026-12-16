@@ -9,6 +9,7 @@ permissions:
 jobs:
   check:
     runs-on: windows-latest
+    if: github.repository == 'trillzyn/game'
     timeout-minutes: 8
     steps:
       - uses: actions/download-artifact@v4
@@ -31,11 +32,11 @@ jobs:
           if ($pin.Thumbprint -ne '7C01C91B04542684221A81356469CBA5B8663026' -or $signed.SignerCertificate.Thumbprint -ne $pin.Thumbprint -or $pin.Subject -ne 'CN=District Software') { throw 'Wrong signer' }
           $dep=Get-AuthenticodeSignature -LiteralPath (Resolve-Path 'Microsoft.VCLibs.x64.14.00.appx').Path
           Write-Host 'DEPENDENCY' $dep.Status $dep.SignerCertificate.Subject
-          # Only the exact, public end-entity development certificate on this job's ephemeral profile.
-          $leafPath="Cert:\CurrentUser\TrustedPeople\$($pin.Thumbprint)"
+          # Only the exact, public end-entity development certificate on this job's ephemeral VM.
+          $leafPath="Cert:\LocalMachine\TrustedPeople\$($pin.Thumbprint)"
           if (Test-Path $leafPath) { throw 'Expected a clean runner' }
           try {
-            Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\CurrentUser\TrustedPeople' | Out-Null
+            Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
             $result=Get-AuthenticodeSignature -LiteralPath $pkg
             Write-Host 'PINNED STATUS' $result.Status $result.StatusMessage
             & $sign verify /pa /v $pkg
