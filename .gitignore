@@ -1,5 +1,8 @@
-bin/
-obj/
-dist/
-Assets/
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild*/
+[Ll]ogs/
+UserSettings/
+*.ulf
 *.pfx

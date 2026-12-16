@@ -1,3 +1,4 @@
-# Sheepy's World — Xbox Developer Mode preview
+# Sheepy's World: Meadow Rescue — Unity prototype
 
-This repository builds an x64 UWP WebView2 wrapper for the existing online Sheepy's World preview. The game itself is not stored here. Windows CI creates a signed test package and public certificate for Developer Mode deployment; console compatibility is not yet verified.
+Native offline 3D Unity UWP compatibility test for Xbox Developer Mode, not the full Finding Pinky port. Unity 2022.3.62f3 LTS, x64. Original game remains on main. Source in this public branch contains only procedural prototype assets. Unity license activation is required before cloud builds. Do not commit any license or credentials.
+Left stick / WASD move, right stick camera, A / Space jump, X / E interact, Menu / Escape pause; A resumes or restarts after winning. Collect eight flowers and approach Pinky to rescue her. Progress saves locally. Use the manual build workflow on main, which checks out this branch. The generated UWP solution is an intermediate artifact; the signing job attempts to generate an installable package. Actual Xbox performance and installation are untested.
