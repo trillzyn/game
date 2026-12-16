@@ -1,0 +1,43 @@
+name: Build native Unity Xbox prototype
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unity-uwp:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+    steps:
+      - name: Check Unity activation prerequisites
+        shell: powershell
+        run: |
+          if (!$env:UNITY_LICENSE -or !$env:UNITY_EMAIL -or !$env:UNITY_PASSWORD) { throw 'Unity Personal activation required. Add UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD as repository Actions secrets. See https://game.ci/docs/github/activation/' }
+      - uses: actions/checkout@v4
+        with:
+          ref: unity-xbox-prototype
+      - uses: game-ci/unity-builder@v4
+        with:
+          unityVersion: 2022.3.62f3
+          targetPlatform: WSAPlayer
+          buildMethod: MeadowBuild.Build
+          buildName: MeadowRescue
+          buildsPath: build
+          allowDirtyBuild: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeadowRescue-Unity-UWP-Solution
+          path: build/
+          if-no-files-found: error
+      - uses: microsoft/setup-msbuild@v2
+      - name: Compile and sign UWP x64 package
+        shell: powershell
+        run: .\package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeadowRescue-Xbox-Install
+          path: dist/
+          if-no-files-found: error
